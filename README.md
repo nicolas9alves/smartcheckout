@@ -64,11 +64,11 @@ Hardware: copie `firmware/smartcheckout_rfid/config.example.h` para `config.h` e
 python -m pytest
 ```
 
-São 36 testes: fluxo de compra, estoque, Pix simulado, cancelamento e quem pode acessar cada rota. Eles rodam a cada push no GitHub Actions. O firmware e a integração com o Stripe não têm teste automatizado.
+São 49 testes: fluxo de compra, estoque, Pix simulado, cancelamento, CPF, Stripe e quem pode acessar cada rota. Eles rodam a cada push no GitHub Actions. No Stripe, a biblioteca é trocada por um substituto falso; nenhum teste fala com o serviço real. O firmware não tem teste automatizado.
 
 ## O que a revisão de segurança encontrou
 
-Os testes foram escritos antes das correções: 16 dos 36 falharam na versão original (primeiro commit).
+Os testes foram escritos antes das correções. Dos 36 primeiros, 16 falharam na versão original (primeiro commit).
 
 | Problema | Correção |
 |---|---|
@@ -76,6 +76,8 @@ Os testes foram escritos antes das correções: 16 dos 36 falharam na versão or
 | Nome do cliente visível para quem soubesse o CPF, e comprovantes abertos pelo número da venda | Mesma ativação do caixa |
 | Era possível gerar o Pix com um item, adicionar outro e pagar só o primeiro | A venda é recusada se o carrinho mudou |
 | Venda no cartão aceita sem passar pelo Stripe, mesmo fora da simulação | O servidor confere a forma de pagamento |
+| Se o carrinho mudasse durante o pagamento no Stripe, o cliente pagava e ficava sem a compra | Estorno automático, com nova tentativa se falhar |
+| CPF aceito com qualquer sequência de 11 dígitos | Dígitos verificadores conferidos no cadastro |
 | Em servidor no horário de Brasília, a leitura do cartão nunca expirava, porque o banco grava em UTC | Comparação feita em UTC |
 | Firmware aceitava HTTPS sem conferir o certificado | Exige o certificado raiz |
 
@@ -84,13 +86,12 @@ Os testes foram escritos antes das correções: 16 dos 36 falharam na versão or
 - Um caixa por servidor: o carrinho é único e o banco é SQLite.
 - O código de uma etiqueta RFID pode ser clonado. O cartão do gerente é prático, mas não substitui a senha.
 - Preços são guardados como número decimal; o ideal seria em centavos inteiros.
-- O CPF é validado só pela quantidade de dígitos.
-- No Stripe, se o carrinho mudar durante o pagamento, a venda não é registrada e o estorno é manual.
+- O estorno automático ainda não foi testado com uma conta real do Stripe em modo de teste.
 - A checagem de certificado no firmware ainda não foi testada na placa.
 
 ## Uso de IA
 
-A revisão posterior ao TCC (testes, correções de segurança e esta documentação) foi feita com o Claude Code. Os commits com essa ajuda têm a marcação `Co-Authored-By`.
+Durante o TCC, usei IA como apoio para corrigir erros de código. A revisão posterior (testes, correções de segurança e esta documentação) foi feita com o Claude Code. Os commits com essa ajuda têm a marcação `Co-Authored-By`.
 
 ## Autor
 

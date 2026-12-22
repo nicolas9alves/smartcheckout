@@ -183,6 +183,16 @@ def normalize_cpf(cpf):
     return re.sub(r"\D", "", cpf or "")[:11]
 
 
+def cpf_is_valid(cpf):
+    if len(cpf) != 11 or cpf == cpf[0] * 11:
+        return False
+    for size in (9, 10):
+        total = sum(int(digit) * (size + 1 - i) for i, digit in enumerate(cpf[:size]))
+        if total * 10 % 11 % 10 != int(cpf[size]):
+            return False
+    return True
+
+
 def mask_cpf(cpf):
     digits = normalize_cpf(cpf)
     if len(digits) != 11:
@@ -311,6 +321,8 @@ def finalizar_venda(conn, cpf, payment_method):
     if not items:
         return None, 0, "Carrinho vazio"
 
+    # Permite desfazer só a venda, sem soltar a trava de escrita de quem chama.
+    conn.execute("SAVEPOINT venda")
     cursor = conn.execute(
         "INSERT INTO sales (cpf, payment_method, total) VALUES (?, ?, ?)",
         (cpf, payment_method, total),
@@ -320,7 +332,7 @@ def finalizar_venda(conn, cpf, payment_method):
     for item in items:
         current = conn.execute("SELECT stock FROM products WHERE id=?", (item["product_id"],)).fetchone()
         if current is None or current["stock"] < item["quantity"]:
-            conn.rollback()
+            conn.execute("ROLLBACK TO venda")
             return None, 0, f"Estoque insuficiente para {item['name']}"
         conn.execute(
             """INSERT INTO sale_items
@@ -414,14 +426,12 @@ def api_cart_item(item_id):
 @app.route("/api/customer/<cpf>")
 @terminal_required
 def api_customer_lookup(cpf):
-    cpf = normalize_cpf(cpf)
-    if len(cpf) != 11:
-        return jsonify({"status": "error", "message": "CPF deve ter 11 dígitos"}), 400
-
     conn = get_db()
     customer = get_customer(conn, cpf)
     conn.close()
     if customer is None:
+        if not cpf_is_valid(normalize_cpf(cpf)):
+            return jsonify({"status": "error", "message": "CPF inválido"}), 400
         return jsonify({"status": "not_found"}), 404
     return jsonify({"status": "ok", "name": customer["name"]})
 
@@ -433,8 +443,8 @@ def api_customer_create():
     cpf = normalize_cpf(data.get("cpf"))
     name = (data.get("name") or "").strip()
 
-    if len(cpf) != 11:
-        return jsonify({"status": "error", "message": "CPF deve ter 11 dígitos"}), 400
+    if not cpf_is_valid(cpf):
+        return jsonify({"status": "error", "message": "CPF inválido"}), 400
     if len(name) < 2:
         return jsonify({"status": "error", "message": "Informe o nome do cliente"}), 400
 
@@ -844,7 +854,12 @@ def api_stripe_start():
     return jsonify({"status": "ok", "url": checkout_session.url})
 
 
+REFUNDED = "A venda não pôde ser concluída e o pagamento foi estornado"
+REFUND_FAILED = "A venda não pôde ser concluída e o estorno está pendente. Chame um atendente."
+
+
 def finalize_stripe_session(session_id):
+    """Registra a venda de um pagamento aprovado ou, se ela não puder ser feita, estorna."""
     if not stripe_is_ready():
         return None, "Stripe não configurado"
 
@@ -872,24 +887,38 @@ def finalize_stripe_session(session_id):
         conn.rollback(); conn.close()
         return sale_id, None
 
-    # Confere se o carrinho ainda corresponde ao valor enviado ao Stripe.
-    _, current_total = get_cart_with_totals(conn)
-    if abs(float(current_total) - float(pending["total"])) > 0.01:
-        conn.rollback(); conn.close()
-        return None, "O carrinho foi alterado durante o pagamento"
-
-    sale_id, _, error = finalizar_venda(conn, pending["cpf"], pending["payment_method"])
-    if error:
-        conn.close()
-        return None, error
-
-    conn.execute(
-        "UPDATE stripe_pending SET status='done', sale_id=? WHERE session_id=?",
-        (sale_id, session_id),
-    )
+    if pending["status"] == "pending":
+        if get_cart_with_totals(conn)[1] != pending["total"]:
+            error = "O carrinho foi alterado durante o pagamento"
+        else:
+            sale_id, _, error = finalizar_venda(conn, pending["cpf"], pending["payment_method"])
+        if not error:
+            conn.execute(
+                "UPDATE stripe_pending SET status='done', sale_id=? WHERE session_id=?",
+                (sale_id, session_id),
+            )
+            conn.commit()
+            conn.close()
+            return sale_id, None
+        app.logger.warning("Venda paga no Stripe não registrada: %s", error)
+        # Marca antes de estornar: daqui em diante este pagamento não vira mais venda.
+        conn.execute("UPDATE stripe_pending SET status='refunding' WHERE session_id=?", (session_id,))
     conn.commit()
+
+    if pending["status"] != "refunded":
+        try:
+            stripe.Refund.create(
+                payment_intent=checkout_session.payment_intent,
+                idempotency_key=f"estorno-{session_id}",
+            )
+        except Exception:
+            app.logger.exception("Falha ao estornar no Stripe")
+            conn.close()
+            return None, REFUND_FAILED
+        conn.execute("UPDATE stripe_pending SET status='refunded' WHERE session_id=?", (session_id,))
+        conn.commit()
     conn.close()
-    return sale_id, None
+    return None, REFUNDED
 
 
 @app.route("/stripe/success")
@@ -899,7 +928,8 @@ def stripe_success():
     session_id = request.args.get("session_id", "")
     sale_id, error = finalize_stripe_session(session_id)
     if error:
-        return redirect(url_for("checkout_page", pagamento="pendente", motivo=error))
+        result = {REFUNDED: "estornado", REFUND_FAILED: "estorno_pendente"}.get(error, "pendente")
+        return redirect(url_for("checkout_page", pagamento=result))
     return redirect(url_for("sale_receipt", sale_id=sale_id))
 
 
@@ -917,7 +947,9 @@ def stripe_webhook():
 
     if event["type"] in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
         checkout_session = event["data"]["object"]
-        finalize_stripe_session(checkout_session["id"])
+        _, error = finalize_stripe_session(checkout_session["id"])
+        if error == REFUND_FAILED:
+            return error, 500  # O Stripe reenvia o aviso e o estorno é tentado de novo.
 
     return "ok", 200
 
@@ -1337,7 +1369,7 @@ def admin_customer_edit(customer_id):
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()[:80]
         cpf = normalize_cpf(request.form.get("cpf"))
-        if len(name) < 2 or len(cpf) != 11:
+        if len(name) < 2 or (cpf != customer["cpf"] and not cpf_is_valid(cpf)):
             conn.close(); flash("Informe nome e CPF válidos.")
             return render_template("admin_customer_form.html", customer=customer)
         try:

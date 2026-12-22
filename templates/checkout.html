@@ -312,6 +312,11 @@
 
         const lookup = await fetch(`/api/customer/${cpf}`);
         if (lookup.ok) return true;
+        if (lookup.status === 400) {
+          feedback.innerHTML = ICON_ERR + "<span>CPF inválido. Confira os números.</span>";
+          feedback.className = "feedback show error";
+          return false;
+        }
 
         const name = document.getElementById("customer-name").value.trim();
         if (!name) {
@@ -666,6 +671,14 @@
       } else if (params.get("pagamento") === "cancelado") {
         const feedback = document.getElementById("feedback");
         feedback.innerHTML = ICON_ERR + `<span>Pagamento cancelado. O carrinho continua aberto.</span>`;
+        feedback.className = "feedback show error";
+      } else if (params.get("pagamento") === "estornado") {
+        const feedback = document.getElementById("feedback");
+        feedback.innerHTML = ICON_ERR + `<span>A compra não pôde ser concluída e o pagamento foi estornado. Confira o carrinho e tente de novo.</span>`;
+        feedback.className = "feedback show error";
+      } else if (params.get("pagamento") === "estorno_pendente") {
+        const feedback = document.getElementById("feedback");
+        feedback.innerHTML = ICON_ERR + `<span>A compra não pôde ser concluída e o estorno está pendente. Chame um atendente.</span>`;
         feedback.className = "feedback show error";
       } else if (params.get("pagamento") === "pendente") {
         const feedback = document.getElementById("feedback");

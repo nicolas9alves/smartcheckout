@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app as app_module  # noqa: E402
 from database import get_db  # noqa: E402
 
-CPF = "12345678901"
+CPF = "12345678909"
 
 BANCO_INICIAL = sqlite3.connect(":memory:")
 with closing(get_db()) as _conn:

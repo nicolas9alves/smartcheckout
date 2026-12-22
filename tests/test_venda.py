@@ -51,6 +51,15 @@ def test_cliente_sem_cadastro_nao_compra(terminal, ler_tag, banco):
     assert vendas(banco) == 0
 
 
+def test_produto_repetido_no_carrinho_nao_deixa_estoque_negativo(terminal, banco):
+    banco.executemany("INSERT INTO cart_items (product_id, quantity) VALUES (1, ?)", [(2,), (2,)])
+    banco.commit()
+    resp = terminal.post("/api/checkout", json={"cpf": CPF, "payment_method": "dinheiro"})
+    assert resp.status_code == 400
+    assert vendas(banco) == 0
+    assert estoque(banco) == 3
+
+
 def test_estoque_insuficiente_desfaz_a_venda_inteira(terminal, ler_tag, banco):
     ler_tag()
     banco.execute("UPDATE products SET stock=0 WHERE id=1")
