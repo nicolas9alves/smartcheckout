@@ -2,6 +2,7 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ 'Editar' if product else 'Novo' }} Produto</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -34,17 +35,17 @@
     {% endwith %}
 
     <form method="POST"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <label>Nome do produto</label>
-      <input type="text" name="name" value="{{ product.name if product else '' }}" required>
+      <label for="name">Nome do produto</label>
+      <input id="name" type="text" name="name" value="{{ product.name if product else '' }}" required>
 
-      <label>Preço (R$)</label>
-      <input type="text" name="price" value="{{ product.price if product else '' }}" required>
+      <label for="price">Preço (R$)</label>
+      <input id="price" type="text" name="price" value="{{ product.price if product else '' }}" required>
 
-      <label>Estoque (quantidade)</label>
-      <input type="number" name="stock" min="0" value="{{ product.stock if product else 0 }}" required>
+      <label for="stock">Estoque (quantidade)</label>
+      <input id="stock" type="number" name="stock" min="0" value="{{ product.stock if product else 0 }}" required>
 
-      <label>Categoria</label>
-      <input type="text" name="category" value="{{ product.category if product else '' }}" placeholder="ex: camisas, calças...">
+      <label for="category">Categoria</label>
+      <input id="category" type="text" name="category" value="{{ product.category if product else '' }}" placeholder="ex: camisas, calças...">
 
       <label>Tag RFID associada</label>
       <div class="pairing-row">

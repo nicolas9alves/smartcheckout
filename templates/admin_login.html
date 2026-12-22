@@ -2,6 +2,7 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Login Admin - Smart Checkout</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -26,10 +27,10 @@
   {% endwith %}
 
   <form method="POST"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <label>Usuário</label>
-    <input type="text" name="username" required autofocus>
-    <label>Senha</label>
-    <input type="password" name="password" required>
+    <label for="username">Usuário</label>
+    <input id="username" type="text" name="username" required autofocus>
+    <label for="password">Senha</label>
+    <input id="password" type="password" name="password" required>
     <label class="terminal-check">
       <input type="checkbox" name="terminal" {% if session.terminal %}checked{% endif %}>
       Usar este computador como caixa
