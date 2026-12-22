@@ -87,7 +87,7 @@ Os testes foram escritos antes das correções. Dos 36 primeiros, 16 falharam na
 - O código de uma etiqueta RFID pode ser clonado. O cartão do gerente é prático, mas não substitui a senha.
 - Preços são guardados como número decimal; o ideal seria em centavos inteiros.
 - O estorno automático ainda não foi testado com uma conta real do Stripe em modo de teste.
-- A checagem de certificado no firmware ainda não foi testada na placa.
+- O firmware compila (ESP32 Arduino 4.0.0, MFRC522 1.4.12), mas a checagem de certificado ainda não foi testada na placa.
 
 ## Uso de IA
 
