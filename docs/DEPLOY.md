@@ -1,6 +1,6 @@
 # Smart Checkout RFID — versão de deploy
 
-Esta pasta é a versão preparada para hospedagem pública. Ela não contém banco de dados,
+Este repositório está preparado para hospedagem pública. Ele não contém banco de dados,
 senha administrativa, chave Stripe, segredo Flask, token do ESP32 nem senha Wi‑Fi.
 
 ## Arquitetura usada
@@ -30,7 +30,7 @@ Stripe é opcional:
 
 ## Deploy sugerido no Railway
 
-1. Crie um repositório GitHub PRIVADO e envie somente o conteúdo desta pasta `deploy/`.
+1. Faça um fork deste repositório.
 2. Crie um projeto no Railway a partir do repositório.
 3. Adicione um volume persistente e monte-o em `/data`.
 4. Cadastre as variáveis acima no painel de variáveis/secrets.
@@ -43,6 +43,7 @@ Stripe é opcional:
 7. Abra `/api/health`; a resposta esperada é `{"status":"ok", ...}`.
 8. Entre em `/admin/login` usando o usuário/senha definidos nas variáveis.
 9. Troque a senha pelo próprio painel após o primeiro acesso.
+10. No computador do caixa, entre com "Usar este computador como caixa" marcado.
 
 ## Stripe
 
@@ -58,7 +59,7 @@ Para gerar os segredos Flask e ESP32, execute `python GERAR_SEGREDOS.py` localme
 e copie os valores diretamente para as variáveis do Railway. Escolha também o
 usuário e a senha inicial do admin. Não envie os valores no chat nem ao GitHub.
 
-Se publicar somente o conteúdo de `deploy/`, mantenha a raiz do serviço como `/`.
+Mantenha a raiz do serviço como `/`.
 O banco será novo: cadastre produtos no admin antes de testar uma compra.
 O RFID físico exige configurar e gravar o firmware com a URL HTTPS e o mesmo token.
 
@@ -78,7 +79,7 @@ Stripe server-to-server como fallback quando o navegador volta antes do webhook.
 
 ## ESP32
 
-Use a pasta irmã `firmware_esp32/`.
+Use a pasta `firmware/smartcheckout_rfid/`.
 1. Copie `config.example.h` para `config.h`.
 2. Preencha Wi‑Fi, URL pública e `DEVICE_TOKEN`.
 3. O token precisa ser igual ao `ESP32_DEVICE_TOKEN` do servidor.

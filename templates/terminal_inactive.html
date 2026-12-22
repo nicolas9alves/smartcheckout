@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caixa não ativado - Smart Checkout</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<main class="login-wrap">
+  <h1>SMART CHECKOUT <span>RFID</span></h1>
+  <p class="subtitle">Este navegador ainda não é um caixa. Entre como administrador e marque "Usar este computador como caixa".</p>
+  <a class="btn-primary" href="{{ url_for('admin_login') }}">Entrar</a>
+</main>
+
+</body>
+</html>

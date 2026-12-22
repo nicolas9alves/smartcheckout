@@ -43,7 +43,7 @@
 
   {% else %}
     <h1>Smart Checkout <span>RFID</span></h1>
-    <p class="subtitle">Confirmação de pagamento via Pix</p>
+    <p class="subtitle">Simulação de pagamento via Pix</p>
     <p class="pix-amount" id="valor">R$ {{ "%.2f"|format(row.total)|replace(".", ",") }}</p>
 
     <div id="area-confirmar">
@@ -51,7 +51,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
         Confirmar pagamento
       </button>
-      <p class="subtitle" style="margin-top:12px">Ao confirmar, o valor acima será debitado da sua conta e o carrinho no caixa será fechado automaticamente.</p>
+      <p class="subtitle" style="margin-top:12px">Simulação: nenhum valor é cobrado. Ao confirmar, a compra é fechada no caixa.</p>
     </div>
 
     <div id="area-confirmado" style="display:none">

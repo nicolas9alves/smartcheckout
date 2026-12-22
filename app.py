@@ -10,7 +10,7 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from io import BytesIO, StringIO
 from uuid import uuid4
@@ -151,6 +151,34 @@ def login_required(view):
     return wrapped
 
 
+def is_terminal():
+    return bool(session.get("terminal") or session.get("admin_logged_in"))
+
+
+def terminal_required(view):
+    """Só o navegador do caixa, ativado por um admin no login, usa estas rotas."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not is_terminal():
+            return jsonify({"status": "error", "message": "Terminal não ativado"}), 403
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def reset_session(terminal):
+    session.clear()
+    session.permanent = True
+    if terminal:
+        session["terminal"] = True
+
+
+def seconds_since(timestamp):
+    """Segundos desde um CURRENT_TIMESTAMP do SQLite, que é gravado em UTC."""
+    moment = datetime.fromisoformat(str(timestamp)).replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - moment).total_seconds()
+
+
 def normalize_cpf(cpf):
     return re.sub(r"\D", "", cpf or "")[:11]
 
@@ -247,8 +275,7 @@ def get_device_status(conn):
     data["online"] = False
     if data.get("last_seen"):
         try:
-            last_seen = datetime.fromisoformat(str(data["last_seen"]))
-            data["online"] = (datetime.now() - last_seen).total_seconds() <= 15
+            data["online"] = seconds_since(data["last_seen"]) <= 15
         except (TypeError, ValueError):
             pass
     return data
@@ -265,7 +292,17 @@ def ensure_customer_exists(conn, cpf):
     return True
 
 
+# Coluna de payment_settings que liga cada forma de pagamento.
+PAYMENT_METHODS = {
+    "pix": "pix_enabled",
+    "credito": "credit_enabled",
+    "debito": "debit_enabled",
+    "dinheiro": "cash_enabled",
+}
+
+
 def finalizar_venda(conn, cpf, payment_method):
+    """Registra a venda na transação aberta por quem chama, que também faz o commit."""
     cpf = normalize_cpf(cpf)
     if not ensure_customer_exists(conn, cpf):
         return None, 0, "Cadastre o nome do cliente antes de finalizar"
@@ -296,7 +333,6 @@ def finalizar_venda(conn, cpf, payment_method):
         stock_movement(conn, item["product_id"], "sale", -item["quantity"], new_stock, f"Venda #{sale_id}")
 
     conn.execute("DELETE FROM cart_items")
-    conn.commit()
     return sale_id, total, None
 
 
@@ -305,6 +341,8 @@ def finalizar_venda(conn, cpf, payment_method):
 # =============================================================================
 @app.route("/")
 def checkout_page():
+    if not is_terminal():
+        return render_template("terminal_inactive.html")
     conn = get_db()
     payment_settings = get_payment_settings(conn)
     app_settings = get_app_settings(conn)
@@ -320,6 +358,7 @@ def checkout_page():
 
 
 @app.route("/api/cart")
+@terminal_required
 def api_get_cart():
     conn = get_db()
     items, total = get_cart_with_totals(conn)
@@ -328,6 +367,7 @@ def api_get_cart():
 
 
 @app.route("/api/cart/clear", methods=["POST"])
+@terminal_required
 def api_clear_cart():
     conn = get_db()
     conn.execute("DELETE FROM cart_items")
@@ -337,6 +377,7 @@ def api_clear_cart():
 
 
 @app.route("/api/cart/items/<int:item_id>", methods=["PATCH", "DELETE"])
+@terminal_required
 def api_cart_item(item_id):
     conn = get_db()
     item = conn.execute(
@@ -371,6 +412,7 @@ def api_cart_item(item_id):
 
 
 @app.route("/api/customer/<cpf>")
+@terminal_required
 def api_customer_lookup(cpf):
     cpf = normalize_cpf(cpf)
     if len(cpf) != 11:
@@ -385,6 +427,7 @@ def api_customer_lookup(cpf):
 
 
 @app.route("/api/customers", methods=["POST"])
+@terminal_required
 def api_customer_create():
     data = request.get_json(silent=True) or {}
     cpf = normalize_cpf(data.get("cpf"))
@@ -520,6 +563,7 @@ def api_scan():
 
 
 @app.route("/api/scan/latest")
+@terminal_required
 def api_scan_latest():
     after = request.args.get("after", "0")
     try:
@@ -538,6 +582,7 @@ def api_scan_latest():
 
 
 @app.route("/api/admin-card/login", methods=["POST"])
+@terminal_required
 def api_admin_card_login():
     data = request.get_json(silent=True) or {}
     try:
@@ -560,17 +605,20 @@ def api_admin_card_login():
 
     # Evento RFID de administrador é válido por poucos segundos e só pode ser usado uma vez.
     try:
-        created_at = datetime.fromisoformat(str(event["created_at"]))
-        fresh = (datetime.now() - created_at).total_seconds() <= 20
+        fresh = seconds_since(event["created_at"]) <= 20
     except (TypeError, ValueError):
         fresh = False
     if not fresh:
         conn.close()
         return jsonify({"status": "error", "message": "Leitura expirada"}), 403
 
-    conn.execute("UPDATE scan_events SET status='admin_used' WHERE id=?", (event_id,))
+    used = conn.execute(
+        "UPDATE scan_events SET status='admin_used' WHERE id=? AND status='admin'", (event_id,)
+    )
     conn.commit()
     conn.close()
+    if used.rowcount != 1:
+        return jsonify({"status": "error", "message": "Leitura já utilizada"}), 403
     session.permanent = True
     session["admin_logged_in"] = True
     session["admin_username"] = f"RFID: {card['label']}"
@@ -579,9 +627,10 @@ def api_admin_card_login():
 
 
 # =============================================================================
-# CHECKOUT + PIX QR REAL
+# CHECKOUT + PIX SIMULADO (QR Code local, sem integração bancária)
 # =============================================================================
 @app.route("/api/checkout", methods=["POST"])
+@terminal_required
 def api_checkout():
     data = request.get_json(silent=True) or {}
     cpf = normalize_cpf(data.get("cpf"))
@@ -593,7 +642,16 @@ def api_checkout():
     if not checkout_available(conn):
         conn.close()
         return jsonify({"status": "error", "message": "Checkout em modo de manutenção"}), 423
+    # Fora da simulação, só dinheiro é registrado aqui: Pix e cartão passam pelo Stripe.
+    settings = get_payment_settings(conn)
+    enabled = settings.get(PAYMENT_METHODS.get(payment_method))
+    if not enabled or (payment_method != "dinheiro" and not settings["simulation_mode"]):
+        conn.close()
+        return jsonify({"status": "error", "message": "Forma de pagamento indisponível"}), 409
+
+    conn.execute("BEGIN IMMEDIATE")
     sale_id, total, error = finalizar_venda(conn, cpf, payment_method)
+    conn.commit()
     conn.close()
     if error:
         return jsonify({"status": "error", "message": error}), 400
@@ -601,6 +659,7 @@ def api_checkout():
 
 
 @app.route("/api/checkout/pix/start", methods=["POST"])
+@terminal_required
 def api_pix_start():
     data = request.get_json(silent=True) or {}
     cpf = normalize_cpf(data.get("cpf"))
@@ -611,6 +670,10 @@ def api_pix_start():
     if not checkout_available(conn):
         conn.close()
         return jsonify({"status": "error", "message": "Checkout em modo de manutenção"}), 423
+    settings = get_payment_settings(conn)
+    if not (settings["simulation_mode"] and settings["pix_enabled"]):
+        conn.close()
+        return jsonify({"status": "error", "message": "Pix simulado indisponível"}), 409
     if not ensure_customer_exists(conn, cpf):
         conn.close()
         return jsonify({"status": "error", "message": "Cadastre o nome do cliente antes de gerar o Pix"}), 400
@@ -667,8 +730,11 @@ def api_pix_confirm(token):
 
 
 @app.route("/api/checkout/pix/<token>/finalize", methods=["POST"])
+@terminal_required
 def api_pix_finalize(token):
     conn = get_db()
+    # Trava a escrita: duas finalizações simultâneas não geram duas vendas.
+    conn.execute("BEGIN IMMEDIATE")
     row = conn.execute("SELECT * FROM pix_pending WHERE token = ?", (token,)).fetchone()
     if row is None:
         conn.close()
@@ -676,6 +742,10 @@ def api_pix_finalize(token):
     if row["status"] != "confirmed":
         conn.close()
         return jsonify({"status": "error", "message": "Pagamento ainda não confirmado"}), 409
+
+    if get_cart_with_totals(conn)[1] != row["total"]:
+        conn.close()
+        return jsonify({"status": "error", "message": "O carrinho mudou depois do QR Code. Gere outro."}), 409
 
     sale_id, total, error = finalizar_venda(conn, row["cpf"], "pix")
     if error:
@@ -700,6 +770,7 @@ def pix_pay_page(token):
 # STRIPE - CHECKOUT REAL / SANDBOX
 # =============================================================================
 @app.route("/api/checkout/stripe/start", methods=["POST"])
+@terminal_required
 def api_stripe_start():
     data = request.get_json(silent=True) or {}
     cpf = normalize_cpf(data.get("cpf"))
@@ -757,9 +828,10 @@ def api_stripe_start():
             cancel_url=cancel_url,
             metadata={"cpf": cpf, "payment_method": payment_method},
         )
-    except Exception as exc:
+    except Exception:
+        app.logger.exception("Falha ao criar sessão no Stripe")
         conn.close()
-        return jsonify({"status": "error", "message": f"Stripe recusou a criação da sessão: {exc}"}), 502
+        return jsonify({"status": "error", "message": "Não foi possível iniciar o pagamento"}), 502
 
     conn.execute(
         """INSERT OR REPLACE INTO stripe_pending
@@ -778,8 +850,9 @@ def finalize_stripe_session(session_id):
 
     try:
         checkout_session = stripe.checkout.Session.retrieve(session_id)
-    except Exception as exc:
-        return None, f"Não foi possível consultar o Stripe: {exc}"
+    except Exception:
+        app.logger.exception("Falha ao consultar o Stripe")
+        return None, "Não foi possível consultar o Stripe"
 
     if checkout_session.payment_status != "paid":
         return None, "O pagamento ainda não foi confirmado pelo Stripe"
@@ -869,8 +942,7 @@ def admin_login():
 
         if user and check_password_hash(user["password_hash"], password):
             _clear_failed_logins(ip)
-            session.clear()
-            session.permanent = True
+            reset_session(terminal=request.form.get("terminal") == "on")
             session["admin_logged_in"] = True
             session["admin_username"] = username
             session["_csrf_token"] = secrets.token_urlsafe(32)
@@ -883,7 +955,7 @@ def admin_login():
 
 @app.route("/admin/logout")
 def admin_logout():
-    session.clear()
+    reset_session(terminal=session.get("terminal"))
     return redirect(url_for("admin_login"))
 
 
@@ -909,9 +981,9 @@ def admin_change_password():
             conn.close()
             flash("Senha atual incorreta.")
             return render_template("admin_change_password.html")
-        if len(new) < 4:
+        if len(new) < 12:
             conn.close()
-            flash("A nova senha precisa ter pelo menos 4 caracteres.")
+            flash("A nova senha precisa ter pelo menos 12 caracteres.")
             return render_template("admin_change_password.html")
         if new != confirm:
             conn.close()
@@ -1295,6 +1367,8 @@ def admin_sale_detail(sale_id):
 
 @app.route("/receipt/<int:sale_id>")
 def sale_receipt(sale_id):
+    if not is_terminal():
+        return redirect(url_for("checkout_page"))
     conn = get_db()
     sale = conn.execute(
         """SELECT s.*, COALESCE(c.name,'Cliente') customer_name

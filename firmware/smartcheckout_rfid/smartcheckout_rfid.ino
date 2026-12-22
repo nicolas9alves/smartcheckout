@@ -280,9 +280,16 @@ bool iniciarHttpSeguro(
 
   if (url.startsWith("https://")) {
 
-    // TEMPORÁRIO:
-    // permite HTTPS sem validar certificado
-    secureClient.setInsecure();
+    if (!ROOT_CA_CONFIGURED) {
+
+      Serial.println(
+        "ERRO: configure ROOT_CA no config.h."
+      );
+
+      return false;
+    }
+
+    secureClient.setCACert(ROOT_CA);
 
     return http.begin(
       secureClient,

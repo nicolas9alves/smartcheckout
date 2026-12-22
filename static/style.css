@@ -1031,3 +1031,6 @@ svg { display: block; }
   .admin-layout { grid-template-columns: 1fr; }
   .admin-main { padding: 24px 18px 50px; }
 }
+
+.terminal-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
+.terminal-check input { width: auto; margin: 0; }
