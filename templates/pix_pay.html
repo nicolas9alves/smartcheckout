@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagamento Pix - Smart Checkout</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<style>
+  .pix-pay-wrap {
+    max-width: 420px;
+    margin: 12vh auto 0;
+    text-align: center;
+    padding: 0 24px;
+  }
+  .pix-amount {
+    font-size: 2.4rem;
+    font-weight: 700;
+    margin: 8px 0 24px;
+  }
+  .pix-status-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 16px;
+  }
+</style>
+</head>
+<body>
+
+<main class="pix-pay-wrap">
+  <div class="login-icon pix-status-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>
+    </svg>
+  </div>
+
+  {% if row is none %}
+    <h1>Cobrança não encontrada</h1>
+    <p class="subtitle">Esse QR Code já expirou ou não existe mais. Peça pro caixa gerar um novo.</p>
+
+  {% elif row.status == 'done' %}
+    <h1>Pagamento já processado</h1>
+    <p class="subtitle">Essa cobrança já foi finalizada anteriormente.</p>
+
+  {% else %}
+    <h1>Smart Checkout <span>RFID</span></h1>
+    <p class="subtitle">Confirmação de pagamento via Pix</p>
+    <p class="pix-amount" id="valor">R$ {{ "%.2f"|format(row.total)|replace(".", ",") }}</p>
+
+    <div id="area-confirmar">
+      <button id="btn-confirmar" class="btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        Confirmar pagamento
+      </button>
+      <p class="subtitle" style="margin-top:12px">Ao confirmar, o valor acima será debitado da sua conta e o carrinho no caixa será fechado automaticamente.</p>
+    </div>
+
+    <div id="area-confirmado" style="display:none">
+      <div class="feedback-inline" style="justify-content:center">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
+        <span>Pagamento confirmado! Pode fechar esta página.</span>
+      </div>
+    </div>
+
+    <script>
+      document.getElementById("btn-confirmar")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Confirmando...";
+        try {
+          const resp = await fetch("{{ url_for('api_pix_confirm', token=token) }}", { method: "POST" });
+          if (resp.ok) {
+            document.getElementById("area-confirmar").style.display = "none";
+            document.getElementById("area-confirmado").style.display = "block";
+          } else {
+            btn.disabled = false;
+            btn.textContent = "Tentar novamente";
+          }
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Tentar novamente";
+        }
+      });
+    </script>
+  {% endif %}
+</main>
+
+</body>
+</html>

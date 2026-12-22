@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Administração - Smart Checkout</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="admin-body">
+<div class="admin-layout">
+  <aside class="admin-sidebar">
+    <div class="sidebar-brand">
+      <div class="sidebar-mark">RF</div>
+      <div><strong>Smart Checkout</strong><span>{{ app_settings.terminal_name }}</span></div>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="{{ url_for('admin_dashboard', tab='overview') }}" class="{{ 'active' if tab=='overview' else '' }}"><span>Visão geral</span></a>
+      <a href="{{ url_for('admin_dashboard', tab='products') }}" class="{{ 'active' if tab=='products' else '' }}"><span>Produtos</span><small>{{ totals.products }}</small></a>
+      <a href="{{ url_for('admin_dashboard', tab='customers') }}" class="{{ 'active' if tab=='customers' else '' }}"><span>Clientes</span><small>{{ totals.customers }}</small></a>
+      <a href="{{ url_for('admin_dashboard', tab='sales') }}" class="{{ 'active' if tab=='sales' else '' }}"><span>Histórico</span><small>{{ totals.sales }}</small></a>
+      <a href="{{ url_for('admin_dashboard', tab='reports') }}" class="{{ 'active' if tab=='reports' else '' }}"><span>Relatórios</span></a>
+      <a href="{{ url_for('admin_dashboard', tab='payments') }}" class="{{ 'active' if tab=='payments' else '' }}"><span>Pagamentos</span></a>
+      <a href="{{ url_for('admin_dashboard', tab='system') }}" class="{{ 'active' if tab=='system' else '' }}"><span>Sistema</span></a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-session">
+        <small>Sessão atual</small>
+        <strong>{{ session.get('admin_username','admin') }}</strong>
+      </div>
+      <a class="sidebar-checkout" href="{{ url_for('checkout_page') }}">Voltar ao checkout</a>
+      <div class="sidebar-secondary-actions">
+        <a href="{{ url_for('admin_change_password') }}">Alterar senha</a>
+        <a href="{{ url_for('admin_logout') }}">Sair</a>
+      </div>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-page-header">
+      <div>
+        <p class="admin-kicker">{{ app_settings.store_name|upper }}</p>
+        <h1>{% if tab=='overview' %}Visão geral{% elif tab=='products' %}Produtos e estoque{% elif tab=='customers' %}Clientes{% elif tab=='sales' %}Histórico de vendas{% elif tab=='reports' %}Relatórios{% elif tab=='payments' %}Pagamentos{% else %}Sistema{% endif %}</h1>
+        <p>{% if tab=='overview' %}Resumo operacional do terminal.{% elif tab=='products' %}Cadastro, RFID e estoque.{% elif tab=='customers' %}Cadastro e histórico por CPF.{% elif tab=='sales' %}Vendas, comprovantes e cancelamentos.{% elif tab=='reports' %}Leitura simples de desempenho por período.{% elif tab=='payments' %}Simulação local e integração Stripe.{% else %}Configuração e diagnóstico do equipamento.{% endif %}</p>
+      </div>
+      <div class="header-actions">
+        {% if tab=='products' %}<a class="admin-primary-action" href="{{ url_for('admin_new_product') }}">Novo produto</a>{% endif %}
+        {% if tab in ['products','customers','sales'] %}<a class="admin-outline-action" href="{{ url_for('admin_export_csv', kind=tab) }}">Exportar CSV</a>{% endif %}
+      </div>
+    </header>
+
+    {% with messages=get_flashed_messages() %}{% if messages %}<div class="feedback-inline neutral"><span>{{ messages[0] }}</span></div>{% endif %}{% endwith %}
+
+    {% if tab in ['products','customers','sales'] %}
+      <section class="admin-toolbar sidebar-toolbar">
+        <form method="get" class="admin-search">
+          <input type="hidden" name="tab" value="{{ tab }}">
+          <input type="search" name="q" value="{{ query }}" placeholder="Buscar...">
+          <button>Buscar</button>
+          {% if query %}<a href="{{ url_for('admin_dashboard',tab=tab) }}">Limpar</a>{% endif %}
+        </form>
+      </section>
+    {% endif %}
+
+    {% if tab=='overview' %}
+      <section class="metric-grid">
+        <article class="metric-card"><span>Faturamento</span><strong>R$ {{ '%.2f'|format(totals.revenue) }}</strong><small>vendas concluídas</small></article>
+        <article class="metric-card"><span>Hoje</span><strong>R$ {{ '%.2f'|format(overview.revenue_today) }}</strong><small>{{ overview.sales_today }} vendas</small></article>
+        <article class="metric-card"><span>Clientes</span><strong>{{ totals.customers }}</strong><small>cadastros</small></article>
+        <article class="metric-card"><span>Estoque baixo</span><strong>{{ totals.low_stock }}</strong><small>até {{ app_settings.low_stock_threshold }} un.</small></article>
+      </section>
+      <section class="admin-two-columns">
+        <div class="plain-panel"><div class="panel-title"><h3>Produtos mais vendidos</h3></div>{% if overview.top_products %}<div class="rank-list">{% for p in overview.top_products %}<div><span><b>{{ loop.index }}</b>{{ p.product_name }}</span><strong>{{ p.qty }} un.</strong></div>{% endfor %}</div>{% else %}<p class="muted-line">Sem vendas suficientes.</p>{% endif %}</div>
+        <div class="plain-panel"><div class="panel-title"><h3>Estoque que pede atenção</h3></div>{% if overview.low_stock_products %}<div class="rank-list">{% for p in overview.low_stock_products %}<div><span>{{ p.name }}</span><strong class="stock-text low">{{ p.stock }} un.</strong></div>{% endfor %}</div>{% else %}<p class="muted-line">Nenhum item abaixo do limite.</p>{% endif %}</div>
+      </section>
+      <section class="plain-panel"><div class="panel-title"><h3>Últimas vendas</h3><a href="{{ url_for('admin_dashboard',tab='sales') }}">Ver histórico</a></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Pagamento</th><th>Total</th><th>Data</th></tr></thead><tbody>{% for s in overview.recent_sales %}<tr class="{{ 'row-muted' if s.status=='canceled' else '' }}"><td><a href="{{ url_for('admin_sale_detail',sale_id=s.id) }}">#{{ s.id }}</a></td><td>{{ s.customer_name }}</td><td>{{ s.payment_method|capitalize }}</td><td>R$ {{ '%.2f'|format(s.total) }}</td><td>{{ s.created_at }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+    {% elif tab=='products' %}
+      <section class="admin-section"><div class="admin-table-wrap">{% if products %}<table class="admin-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>RFID</th><th>Ajuste</th><th></th></tr></thead><tbody>{% for p in products %}<tr><td><strong>{{ p.name }}</strong></td><td>{{ p.category or '—' }}</td><td>R$ {{ '%.2f'|format(p.price) }}</td><td><span class="stock-text {{ 'low' if p.stock <= app_settings.low_stock_threshold else '' }}">{{ p.stock }} un.</span></td><td><code>{{ p.tag_uid or 'não associada' }}</code></td><td><div class="stock-controls"><form method="post" action="{{ url_for('admin_adjust_stock',product_id=p.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delta" value="-1"><button title="Remover 1">−</button></form><form method="post" action="{{ url_for('admin_adjust_stock',product_id=p.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delta" value="1"><button title="Adicionar 1">+</button></form></div></td><td class="actions"><a href="{{ url_for('admin_edit_product',product_id=p.id) }}">Editar</a><form method="post" action="{{ url_for('admin_delete_product',product_id=p.id) }}" onsubmit="return confirm('Excluir este produto?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="link-danger">Excluir</button></form></td></tr>{% endfor %}</tbody></table>{% else %}<div class="admin-empty">Nenhum produto encontrado.</div>{% endif %}</div></section>
+      <section class="manager-card-section compact-section"><div class="section-heading"><div><h3>Cartão de gerente</h3><p>Acesso RFID complementar ao login tradicional.</p></div><button id="btn-pair-admin-card" class="admin-outline-action" type="button">Cadastrar cartão</button></div><div id="admin-card-status" class="manager-card-status"></div>{% for card in admin_cards %}<div class="manager-card-row"><div><strong>{{ card.label }}</strong><code>{{ card.uid }}</code></div><form method="post" action="{{ url_for('admin_card_delete',card_id=card.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="link-danger">Remover</button></form></div>{% endfor %}</section>
+
+    {% elif tab=='customers' %}
+      <section class="admin-section"><div class="admin-table-wrap">{% if customers %}<table class="admin-table"><thead><tr><th>Cliente</th><th>CPF</th><th>Compras</th><th>Total gasto</th><th>Última compra</th><th></th></tr></thead><tbody>{% for c in customers %}<tr><td><strong>{{ c.name }}</strong></td><td>{{ c.cpf|cpf_mask }}</td><td>{{ c.sale_count }}</td><td>R$ {{ '%.2f'|format(c.total_spent) }}</td><td>{{ c.last_purchase or '—' }}</td><td><a href="{{ url_for('admin_customer_detail',customer_id=c.id) }}">Abrir</a></td></tr>{% endfor %}</tbody></table>{% else %}<div class="admin-empty">Nenhum cliente encontrado.</div>{% endif %}</div></section>
+
+    {% elif tab=='sales' %}
+      <section class="admin-section"><div class="admin-table-wrap">{% if sales %}<table class="admin-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Data</th><th></th></tr></thead><tbody>{% for s in sales %}<tr class="{{ 'row-muted' if s.status=='canceled' else '' }}"><td>#{{ s.id }}</td><td><strong>{{ s.customer_name }}</strong><small class="cell-sub">{{ s.cpf|cpf_mask }}</small></td><td>{{ s.payment_method|capitalize }}</td><td>R$ {{ '%.2f'|format(s.total) }}</td><td><span class="table-status {{ 'cancelled' if s.status=='canceled' else '' }}">{{ 'Cancelada' if s.status=='canceled' else 'Concluída' }}</span></td><td>{{ s.created_at }}</td><td><a href="{{ url_for('admin_sale_detail',sale_id=s.id) }}">Detalhes</a></td></tr>{% endfor %}</tbody></table>{% else %}<div class="admin-empty">Nenhuma venda encontrada.</div>{% endif %}</div></section>
+
+    {% elif tab=='reports' %}
+      <section class="report-filter plain-panel">
+        <form method="get"><input type="hidden" name="tab" value="reports"><label>De<input type="date" name="from" value="{{ report_data.date_from }}"></label><label>Até<input type="date" name="to" value="{{ report_data.date_to }}"></label><button class="admin-primary-action button-reset">Aplicar período</button></form>
+      </section>
+      <section class="metric-grid report-metrics"><article class="metric-card"><span>Receita no período</span><strong>R$ {{ '%.2f'|format(report_data.total) }}</strong></article><article class="metric-card"><span>Vendas</span><strong>{{ report_data.count }}</strong></article><article class="metric-card"><span>Ticket médio</span><strong>R$ {{ '%.2f'|format(report_data.ticket) }}</strong></article></section>
+      <section class="admin-two-columns">
+        <div class="plain-panel"><div class="panel-title"><h3>Vendas por dia</h3></div><div class="bar-report">{% for d in report_data.days %}<div class="bar-row"><span>{{ d.day }}</span><div class="bar-track"><i style="width: {{ (d.revenue / report_data.max_day_revenue * 100) if report_data.max_day_revenue else 0 }}%"></i></div><strong>R$ {{ '%.2f'|format(d.revenue) }}</strong></div>{% else %}<p class="muted-line">Sem vendas no período.</p>{% endfor %}</div></div>
+        <div class="plain-panel"><div class="panel-title"><h3>Por forma de pagamento</h3></div><div class="admin-table-wrap"><table class="admin-table compact-table"><thead><tr><th>Método</th><th>Vendas</th><th>Receita</th></tr></thead><tbody>{% for r in report_data.payments %}<tr><td>{{ r.payment_method|capitalize }}</td><td>{{ r.sales_count }}</td><td>R$ {{ '%.2f'|format(r.revenue) }}</td></tr>{% endfor %}</tbody></table></div></div>
+      </section>
+
+    {% elif tab=='payments' %}
+      <form class="payment-settings-form" method="post" action="{{ url_for('admin_payment_settings_save') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <section class="settings-panel"><div class="settings-title"><div><h3>Modo de operação</h3><p>Simulação local para demonstração ou Stripe quando configurado.</p></div><span class="status-chip {{ 'on' if payment_settings.simulation_mode else 'off' }}">{{ 'SIMULAÇÃO' if payment_settings.simulation_mode else 'EXTERNO' }}</span></div>
+        <label class="setting-row important-setting"><div><strong>Modo de simulação</strong><span>Usa QR Code local e não movimenta dinheiro.</span></div><input type="checkbox" name="simulation_mode" {{ 'checked' if payment_settings.simulation_mode else '' }}></label>
+        <label class="setting-row"><div><strong>Stripe</strong><span>Checkout externo quando a simulação estiver desligada.</span></div><input type="checkbox" name="stripe_enabled" {{ 'checked' if payment_settings.stripe_enabled else '' }}></label>
+        <div class="stripe-state"><div><strong>{{ 'Stripe pronto' if stripe_ready else 'Stripe não configurado' }}</strong><p>{{ 'Chave de ambiente detectada.' if stripe_ready else 'Defina STRIPE_SECRET_KEY no ambiente para habilitar.' }}</p></div></div></section>
+        <section class="settings-panel"><div class="settings-title"><div><h3>Meios exibidos</h3></div></div>{% for key,label,desc in [('pix_enabled','Pix','QR local ou Stripe Pix'),('credit_enabled','Crédito','Cartão via Stripe ou simulação'),('debit_enabled','Débito','Cartão via Stripe ou simulação'),('cash_enabled','Dinheiro','Registro local')] %}<label class="setting-row"><div><strong>{{ label }}</strong><span>{{ desc }}</span></div><input type="checkbox" name="{{ key }}" {{ 'checked' if payment_settings[key] else '' }}></label>{% endfor %}</section><div class="settings-save"><button class="admin-primary-action button-reset">Salvar configurações</button></div>
+      </form>
+
+    {% else %}
+      <section class="plain-panel device-panel">
+        <div class="panel-title"><h3>Terminal físico</h3><small>Heartbeat do ESP32</small></div>
+        <dl class="diagnostic-list">
+          <div><dt>Conexão</dt><dd id="device-online">{{ 'Online' if device_status.online else 'Sem contato' }}</dd></div>
+          <div><dt>Último contato</dt><dd id="device-last-seen">{{ device_status.last_seen or 'Ainda não recebido' }}</dd></div>
+          <div><dt>Firmware</dt><dd id="device-firmware">{{ device_status.firmware_version or '—' }}</dd></div>
+          <div><dt>IP</dt><dd id="device-ip">{{ device_status.ip_address or '—' }}</dd></div>
+          <div><dt>Sinal Wi-Fi</dt><dd id="device-rssi">{{ (device_status.wifi_rssi|string + ' dBm') if device_status.last_seen else '—' }}</dd></div>
+          <div><dt>MFRC522</dt><dd id="device-reader">{{ device_status.rc522_version or '—' }}{% if device_status.last_seen %} · {{ 'detectado' if device_status.reader_ok else 'verificar leitor' }}{% endif %}</dd></div>
+        </dl>
+      </section>
+      <section class="settings-panel"><div class="settings-title"><div><h3>Configurações gerais</h3><p>Opções do terminal que alteram o comportamento real do checkout.</p></div></div><form method="post" action="{{ url_for('admin_app_settings_save') }}" class="system-settings-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><label>Nome da loja<input name="store_name" value="{{ app_settings.store_name }}"></label><label>Nome do terminal<input name="terminal_name" value="{{ app_settings.terminal_name }}"></label><label>Limite de estoque baixo<input name="low_stock_threshold" type="number" min="0" value="{{ app_settings.low_stock_threshold }}"></label><label class="maintenance-setting"><span><strong>Modo manutenção</strong><small>Bloqueia produtos e pagamentos; cartão de gerente continua funcionando.</small></span><input type="checkbox" name="maintenance_mode" {{ 'checked' if app_settings.maintenance_mode else '' }}></label><button class="admin-primary-action button-reset">Salvar</button></form></section>
+      <section class="admin-two-columns"><div class="plain-panel"><div class="panel-title"><h3>Últimas leituras RFID</h3></div><div class="log-list">{% for e in system_data.last_scans %}<div><code>{{ e.uid }}</code><span>{{ e.status }} · {{ e.message or '' }}</span><small>{{ e.created_at }}</small></div>{% endfor %}</div></div><div class="plain-panel"><div class="panel-title"><h3>Movimentações de estoque</h3></div><div class="log-list">{% for m in system_data.movements %}<div><strong>{{ m.product_name or 'Produto removido' }}</strong><span>{{ '%+d'|format(m.quantity_change) }} · saldo {{ m.stock_after if m.stock_after is not none else '—' }}</span><small>{{ m.reference }} · {{ m.created_at }}</small></div>{% endfor %}</div></div></section>
+      <section class="plain-panel"><div class="panel-title"><h3>Auditoria administrativa</h3></div><div class="audit-table">{% for a in system_data.audit %}<div><code>{{ a.actor }}</code><strong>{{ a.action }}</strong><span>{{ a.details or '' }}</span><small>{{ a.created_at }}</small></div>{% endfor %}</div></section>
+    {% endif %}
+  </main>
+</div>
+{% if tab=='products' %}<script>
+const pairBtn=document.getElementById('btn-pair-admin-card'), cardStatus=document.getElementById('admin-card-status'); let cardTimer=null;
+pairBtn?.addEventListener('click',async()=>{const r=await fetch('/admin/api/card/start',{method:'POST',headers:{'X-CSRF-Token':'{{ csrf_token }}'}});if(!r.ok)return;pairBtn.disabled=true;cardStatus.textContent='Aguardando cartão no leitor RFID...';cardTimer=setInterval(checkCard,700)});
+async function checkCard(){const r=await fetch('/admin/api/card/status');const d=await r.json();if(d.status==='admin_captured'&&d.uid){clearInterval(cardTimer);const label=prompt('Nome do cartão:','Cartão gerente')||'Cartão gerente';const save=await fetch('/admin/api/card/save',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'{{ csrf_token }}'},body:JSON.stringify({uid:d.uid,label})});if(save.ok)location.reload();}}
+</script>{% endif %}
+{% if tab=='system' %}<script>
+async function refreshDeviceStatus(){
+  try {
+    const r=await fetch('/api/device/status'); if(!r.ok)return; const d=await r.json();
+    document.getElementById('device-online').textContent=d.online?'Online':'Sem contato';
+    document.getElementById('device-last-seen').textContent=d.last_seen||'Ainda não recebido';
+    document.getElementById('device-firmware').textContent=d.firmware_version||'—';
+    document.getElementById('device-ip').textContent=d.ip_address||'—';
+    document.getElementById('device-rssi').textContent=d.last_seen?`${d.wifi_rssi} dBm`:'—';
+    document.getElementById('device-reader').textContent=d.last_seen?`${d.rc522_version||'—'} · ${d.reader_ok?'detectado':'verificar leitor'}`:'—';
+  } catch (_) {}
+}
+setInterval(refreshDeviceStatus,5000);
+</script>{% endif %}
+</body></html>

@@ -1,0 +1,22 @@
+# Checklist antes de publicar
+
+- [ ] Não existe `checkout.db` no repositório.
+- [ ] Não existe `.env` no repositório.
+- [ ] Não existe `config.h` do ESP32 no repositório.
+- [ ] A senha antiga usada durante o desenvolvimento NÃO será reutilizada online.
+- [ ] `FLASK_SECRET_KEY` foi gerada e cadastrada no servidor.
+- [ ] `ESP32_DEVICE_TOKEN` foi gerado e cadastrado no servidor.
+- [ ] `ADMIN_INITIAL_PASSWORD` tem 12+ caracteres e é inédita.
+- [ ] Volume persistente montado em `/data`.
+- [ ] `DATABASE_PATH=/data/checkout.db`.
+- [ ] `APP_ENV=production`.
+- [ ] `/api/health` responde `status: ok` no domínio HTTPS.
+- [ ] Admin abre somente por HTTPS.
+- [ ] Senha inicial foi alterada no painel após o primeiro login.
+- [ ] Stripe continua em Sandbox/Teste durante desenvolvimento/TCC.
+- [ ] Se Stripe estiver ativo, webhook foi configurado e `whsec_...` está no servidor.
+- [ ] Firmware usa o domínio HTTPS correto.
+- [ ] Firmware usa o mesmo token do servidor.
+- [ ] `ROOT_CA` foi configurado no firmware antes de usar HTTPS.
+- [ ] Teste final: produto RFID → carrinho → pagamento → estoque → histórico.
+- [ ] Teste final: cartão gerente → admin → voltar ao checkout → permanece no checkout.
