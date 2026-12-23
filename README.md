@@ -78,7 +78,7 @@ Os testes foram escritos antes das correções. Dos 36 primeiros, 16 falharam na
 | Venda no cartão aceita sem passar pelo Stripe, mesmo fora da simulação | O servidor confere a forma de pagamento |
 | Se o carrinho mudasse durante o pagamento no Stripe, o cliente pagava e ficava sem a compra | Estorno automático, com nova tentativa se falhar |
 | CPF aceito com qualquer sequência de 11 dígitos | Dígitos verificadores conferidos no cadastro |
-| Em servidor no horário de Brasília, a leitura do cartão nunca expirava, porque o banco grava em UTC | Comparação feita em UTC |
+| Em servidor no horário de Brasília, a leitura do cartão valia cerca de três horas em vez de 20 segundos, porque o banco grava em UTC | Comparação feita em UTC |
 | Firmware aceitava HTTPS sem conferir o certificado | Exige o certificado raiz |
 
 ## Limitações
