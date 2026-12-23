@@ -89,10 +89,6 @@ Os testes foram escritos antes das correções. Dos 36 primeiros, 16 falharam na
 - O estorno automático ainda não foi testado com uma conta real do Stripe em modo de teste.
 - O firmware compila (ESP32 Arduino 4.0.0, MFRC522 1.4.12), mas a checagem de certificado ainda não foi testada na placa.
 
-## Uso de IA
-
-Durante o TCC, usei IA como apoio para corrigir erros de código. A revisão posterior (testes, correções de segurança e esta documentação) foi feita com o Claude Code. Os commits com essa ajuda têm a marcação `Co-Authored-By`.
-
 ## Autor
 
 Nícolas Alves. Licença [MIT](LICENSE).
